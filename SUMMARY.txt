@@ -1,0 +1,50 @@
+Knomi Detector v0.1 - brief summary
+====================================
+Built by Merlin for Elliott, 2026-12-08.
+
+WHAT THIS IS
+A passive Wi-Fi/BLE signature radar firmware for the BigTreeTech
+Knomi V1.0 (ESP32-WROVER-E, 1.28 inch 240x240 GC9A01 round display).
+It exists because Dragon Detector only ships ESP32-S3 builds and
+cannot run on this classic-ESP32 board.
+
+WHAT IT DOES
+- Alternates passive BLE advertisement scans (4 seconds) with Wi-Fi
+  network scans. It never connects to anything.
+- Matches publicly documented signatures: Flock Safety cameras,
+  Raven gunshot detectors, Axon body cameras, Meta camera glasses,
+  Apple Find My trackers, and classic Bluetooth skimmer modules.
+- Radar screen: dots by signal strength (radius = RSSI, not
+  distance; bearing is a stable hash, not a real direction).
+  Grey = unmatched, coloured = signature match.
+- BOOT button tap: next screen (Radar -> List -> Stats).
+  BOOT hold 1 second: clear the device list.
+- A fresh high-confidence Flock/Raven/Axon match shows an ALERT
+  screen for 5 seconds and blinks the backlight.
+- Serial monitor at 115200 logs every detection as CSV.
+
+IMPORTANT
+A match is an observable wireless signature, not proof of what a
+device is or who owns it. Silent devices, Bluetooth Classic, and
+5/6 GHz Wi-Fi are not covered. Only test devices/networks you own
+or are authorized to test; follow your local laws.
+
+HOW TO FLASH (on squarefpv)
+1. Install VS Code + PlatformIO extension (or: pip install platformio).
+2. Open this knomi-detector folder.
+3. Hold BOOT on the Knomi, plug in a USB-C data cable, release BOOT.
+   No COM port? Install the CH340 driver.
+4. Upload:  pio run -e knomiv1 -t upload
+5. Optional log view:  pio device monitor   (115200 baud)
+
+WARNING
+Flashing overwrites the stock Knomi printer UI. Stock firmware
+binaries are in the KNOMI1/Firmware folder at
+https://github.com/bigtreetech/KNOMI if you want them back.
+
+STATUS
+v0.1, first build, compile-checked 2026-12-08 (SUCCESS). Display pins verified from BigTreeTech's
+official firmware (MOSI 23, SCLK 18, CS 5, DC 19, RST 4,
+backlight 2, BOOT 0). Not yet bench-tested on the real Knomi -
+report back what the screen shows and Merlin will tune v0.2.
+Full details are in README.md in this folder.
