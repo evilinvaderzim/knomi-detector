@@ -67,6 +67,21 @@ static uint32_t alertUntilMs = 0;
 
 static int screenIndex = 0;  // 0 radar, 1 list, 2 stats
 
+// Button events are captured by interrupt: loop() blocks for seconds in
+// BLE/Wi-Fi scans, so polling there misses almost every tap (v0.1 bug,
+// found on first bench test 2026-12-09).
+static volatile uint32_t bootDownAtIsr = 0;
+static volatile uint32_t bootUpAtIsr = 0;
+static volatile bool bootEventPending = false;
+static void IRAM_ATTR bootIsr() {
+  if (digitalRead(PIN_BOOT) == LOW) {
+    bootDownAtIsr = millis();
+  } else if (bootDownAtIsr != 0) {
+    bootUpAtIsr = millis();
+    bootEventPending = true;
+  }
+}
+
 // ------------------------------------------------------------- helpers
 static bool startsWithCI(const char *s, const char *prefix) {
   return strncasecmp(s, prefix, strlen(prefix)) == 0;
@@ -354,6 +369,7 @@ static void drawAlert() {
 void setup() {
   Serial.begin(115200);
   pinMode(PIN_BOOT, INPUT_PULLUP);
+  attachInterrupt(digitalPinToInterrupt(PIN_BOOT), bootIsr, CHANGE);
   pinMode(PIN_BACKLIGHT, OUTPUT);
   digitalWrite(PIN_BACKLIGHT, HIGH);
 
@@ -377,26 +393,24 @@ void setup() {
   bleScan->setInterval(100);
   bleScan->setWindow(99);
 
-  Serial.println("Knomi Detector v0.1 running. BOOT tap = screen, hold = clear.");
+  Serial.println("Knomi Detector v0.1.1 running. BOOT tap = screen, hold = clear.");
 }
 
 void loop() {
-  // --- button (tap = next screen, hold = clear)
-  static bool bootDown = false;
-  static uint32_t bootDownAt = 0;
-  bool down = (digitalRead(PIN_BOOT) == LOW);
-  if (down && !bootDown) bootDownAt = millis();
-  if (!down && bootDown) {
-    if (millis() - bootDownAt >= 1000) {
+  // --- button (tap = next screen, hold = clear), events from ISR
+  if (bootEventPending) {
+    bootEventPending = false;
+    uint32_t heldMs = bootUpAtIsr - bootDownAtIsr;
+    bootDownAtIsr = 0;
+    if (heldMs >= 1000) {
       portENTER_CRITICAL(&storeMux);
       memset(devices, 0, sizeof(devices));
       portEXIT_CRITICAL(&storeMux);
       Serial.println("Device list cleared.");
-    } else if (millis() - bootDownAt >= 40) {
+    } else if (heldMs >= 40) {
       screenIndex = (screenIndex + 1) % 3;
     }
   }
-  bootDown = down;
 
   // --- alternate radios: classic ESP32 shares one 2.4 GHz front end,
   //     so BLE and Wi-Fi scans take turns instead of fighting.
@@ -404,7 +418,7 @@ void loop() {
   static bool bleTurn = true;
   if (millis() >= nextScanAt) {
     if (bleTurn) {
-      bleScan->start(4, false);  // 4 s passive BLE scan (blocking)
+      bleScan->start(2, false);  // 2 s passive BLE scan (blocking)
       bleScan->clearResults();
       bleScans++;
     } else {
